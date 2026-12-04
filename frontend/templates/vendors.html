@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Vendor Master — Agentic AI Invoice Extractor{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div class="d-flex align-items-center gap-3">
+    <span class="page-hero-icon theme-violet"><i class="bi bi-building-check"></i></span>
+    <div>
+      <h4 class="fw-bold mb-0">Vendor Master Management</h4>
+      <div class="text-muted small">Verified vendor registry for GSTIN verification and anomaly baselining</div>
+    </div>
+  </div>
+  {% if user.role in ['admin', 'reviewer'] %}
+  <button type="button" class="btn-gradient" data-bs-toggle="modal" data-bs-target="#addVendorModal">
+    <i class="bi bi-plus-lg"></i> Add Vendor
+  </button>
+  {% endif %}
+</div>
+
+<div class="card-gradient-frame">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="fw-bold mb-0">Registered &amp; Auto-Discovered Vendors ({{ vendors|length }})</h6>
+    <input type="text" id="vendorFilter" class="form-control form-control-sm" style="max-width: 240px;" placeholder="Filter vendors..." />
+  </div>
+  <div class="table-responsive">
+    <table class="table table-clean mb-0" id="vendorsTable">
+      <thead>
+        <tr>
+          <th>Vendor Name</th>
+          <th>GSTIN</th>
+          <th>Currency</th>
+          <th>Payment Terms</th>
+          <th>Invoices</th>
+          <th>Total Spend</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in vendors %}
+        <tr class="vendor-row">
+          <td>
+            <div class="fw-semibold">{{ v.name }}</div>
+            <div class="text-muted" style="font-size: 0.76rem;">{{ v.address or 'No address recorded' }}</div>
+          </td>
+          <td><code>{{ v.gstin or '—' }}</code></td>
+          <td>{{ v.default_currency }}</td>
+          <td>{{ v.payment_terms or '—' }}</td>
+          <td>{{ vendor_stats[v.id].count }}</td>
+          <td class="fw-semibold">${{ '{:,.2f}'.format(vendor_stats[v.id].spend) }}</td>
+          <td>
+            {% if v.is_verified %}
+              <span class="step-badge badge-approved">Verified</span>
+            {% else %}
+              <span class="step-badge badge-needs_review">Auto-Discovered</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if user.role in ['admin', 'reviewer'] %}
+            <button type="button" class="btn-outline-clean py-1 px-2 small"
+                    onclick='openEditVendor({{ v.to_dict()|tojson }})'>
+              <i class="bi bi-pencil"></i> Edit
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add Vendor Modal -->
+<div class="modal fade" id="addVendorModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h6 class="modal-title fw-bold">Add Registered Vendor</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <form id="addVendorForm" class="modal-body row g-2">
+        <div class="col-12"><label class="form-label small">Vendor Name *</label><input name="name" class="form-control form-control-sm" required /></div>
+        <div class="col-md-6"><label class="form-label small">GSTIN</label><input name="gstin" class="form-control form-control-sm" /></div>
+        <div class="col-md-6"><label class="form-label small">Default Currency</label><input name="default_currency" value="USD" class="form-control form-control-sm" /></div>
+        <div class="col-12"><label class="form-label small">Address</label><input name="address" class="form-control form-control-sm" /></div>
+        <div class="col-md-6"><label class="form-label small">Email</label><input name="email" class="form-control form-control-sm" /></div>
+        <div class="col-md-6"><label class="form-label small">Payment Terms</label><input name="payment_terms" class="form-control form-control-sm" placeholder="Net 30" /></div>
+        <div class="col-12 form-check ms-2 mt-2"><input type="checkbox" name="is_verified" checked class="form-check-input" id="addVer" /><label class="form-check-label small" for="addVer">Mark Verified</label></div>
+        <div class="col-12 mt-3"><button type="submit" class="btn-gradient w-100 justify-content-center">Save Vendor</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Vendor Modal -->
+<div class="modal fade" id="editVendorModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h6 class="modal-title fw-bold">Edit Vendor</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <form id="editVendorForm" class="modal-body row g-2">
+        <input type="hidden" name="id" id="evId" />
+        <div class="col-12"><label class="form-label small">Vendor Name *</label><input name="name" id="evName" class="form-control form-control-sm" required /></div>
+        <div class="col-md-6"><label class="form-label small">GSTIN</label><input name="gstin" id="evGstin" class="form-control form-control-sm" /></div>
+        <div class="col-md-6"><label class="form-label small">Default Currency</label><input name="default_currency" id="evCur" class="form-control form-control-sm" /></div>
+        <div class="col-12"><label class="form-label small">Address</label><input name="address" id="evAddr" class="form-control form-control-sm" /></div>
+        <div class="col-md-6"><label class="form-label small">Email</label><input name="email" id="evEmail" class="form-control form-control-sm" /></div>
+        <div class="col-md-6"><label class="form-label small">Payment Terms</label><input name="payment_terms" id="evTerms" class="form-control form-control-sm" /></div>
+        <div class="col-12 form-check ms-2 mt-2"><input type="checkbox" name="is_verified" class="form-check-input" id="evVer" /><label class="form-check-label small" for="evVer">Verified Master Record</label></div>
+        <div class="col-12 mt-3"><button type="submit" class="btn-gradient w-100 justify-content-center">Update Vendor</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('vendorFilter')?.addEventListener('input', (e) => {
+  const q = e.target.value.toLowerCase().trim();
+  document.querySelectorAll('#vendorsTable tbody tr.vendor-row').forEach(tr => {
+    tr.style.display = (!q || tr.textContent.toLowerCase().includes(q)) ? '' : 'none';
+  });
+});
+
+document.getElementById('addVendorForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const payload = Object.fromEntries(fd.entries());
+  payload.is_verified = document.getElementById('addVer').checked;
+  const res = await fetch('/api/vendors', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    showToast('Vendor added!', 'success');
+    setTimeout(() => window.location.reload(), 500);
+  } else {
+    showToast((await res.json()).error || 'Failed to add vendor', 'danger');
+  }
+});
+
+function openEditVendor(v) {
+  document.getElementById('evId').value = v.id;
+  document.getElementById('evName').value = v.name || '';
+  document.getElementById('evGstin').value = v.gstin || '';
+  document.getElementById('evCur').value = v.default_currency || 'USD';
+  document.getElementById('evAddr').value = v.address || '';
+  document.getElementById('evEmail').value = v.email || '';
+  document.getElementById('evTerms').value = v.payment_terms || '';
+  document.getElementById('evVer').checked = !!v.is_verified;
+  new bootstrap.Modal(document.getElementById('editVendorModal')).show();
+}
+
+document.getElementById('editVendorForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const payload = Object.fromEntries(fd.entries());
+  payload.is_verified = document.getElementById('evVer').checked;
+  const res = await fetch(`/api/vendors/${payload.id}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    showToast('Vendor updated!', 'success');
+    setTimeout(() => window.location.reload(), 500);
+  } else {
+    showToast((await res.json()).error || 'Failed to update vendor', 'danger');
+  }
+});
+</script>
+{% endblock %}

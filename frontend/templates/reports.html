@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Exports — Agentic AI Invoice Extractor{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div class="d-flex align-items-center gap-3">
+    <span class="page-hero-icon theme-teal"><i class="bi bi-file-earmark-bar-graph-fill"></i></span>
+    <div>
+      <h4 class="fw-bold mb-0">Financial Reports &amp; Exports</h4>
+      <div class="text-muted small">Date-wise &amp; vendor-wise expenditure reports exported as CSV, Excel, or PDF</div>
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('api.export_report', fmt='csv', date_from=filters.date_from, date_to=filters.date_to, vendor=filters.vendor, status=filters.status) }}" class="btn-gradient">
+      <i class="bi bi-filetype-csv"></i> Download CSV
+    </a>
+    <a href="{{ url_for('api.export_report', fmt='xlsx', date_from=filters.date_from, date_to=filters.date_to, vendor=filters.vendor, status=filters.status) }}" class="btn-outline-clean">
+      <i class="bi bi-file-earmark-excel text-success"></i> Download Excel
+    </a>
+    <a href="{{ url_for('api.export_report', fmt='pdf', date_from=filters.date_from, date_to=filters.date_to, vendor=filters.vendor, status=filters.status) }}" class="btn-outline-clean">
+      <i class="bi bi-file-earmark-pdf text-danger"></i> Generate PDF Report
+    </a>
+  </div>
+</div>
+
+<form method="GET" class="card-soft mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small text-muted mb-1">Date From</label>
+      <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small text-muted mb-1">Date To</label>
+      <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small text-muted mb-1">Vendor</label>
+      <input type="text" name="vendor" value="{{ filters.vendor }}" placeholder="Filter vendor..." class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small text-muted mb-1">Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="ALL" {% if filters.status == 'ALL' %}selected{% endif %}>All</option>
+        <option value="APPROVED" {% if filters.status == 'APPROVED' %}selected{% endif %}>Approved</option>
+        <option value="NEEDS_REVIEW" {% if filters.status == 'NEEDS_REVIEW' %}selected{% endif %}>Needs Review</option>
+        <option value="REJECTED" {% if filters.status == 'REJECTED' %}selected{% endif %}>Rejected</option>
+      </select>
+    </div>
+    <div class="col-md-1 d-grid">
+      <button type="submit" class="btn-gradient btn-sm justify-content-center py-1">Apply</button>
+    </div>
+  </div>
+</form>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card-soft h-100">
+      <h6 class="fw-bold mb-3">Vendor-wise Expenditure Summary</h6>
+      <div class="table-responsive">
+        <table class="table table-clean mb-0">
+          <thead><tr><th>Vendor</th><th>Count</th><th>Tax</th><th>Total</th></tr></thead>
+          <tbody>
+            {% for vname, vagg in vendor_summary %}
+            <tr>
+              <td class="fw-medium">{{ vname }}</td>
+              <td>{{ vagg.count }}</td>
+              <td>${{ '{:,.2f}'.format(vagg.tax) }}</td>
+              <td class="fw-semibold">${{ '{:,.2f}'.format(vagg.total) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-4">No matching records.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card-gradient-frame h-100">
+      <h6 class="fw-bold mb-3">Filtered Invoice Ledger ({{ invoices|length }})</h6>
+      <div class="table-responsive">
+        <table class="table table-clean mb-0">
+          <thead><tr><th>Vendor</th><th>Invoice #</th><th>Date</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for inv in invoices %}
+            <tr>
+              <td><a href="{{ url_for('main.invoice_result', invoice_id=inv.id) }}" class="text-decoration-none fw-medium">{{ inv.vendor_name or '—' }}</a></td>
+              <td>{{ inv.invoice_number or '—' }}</td>
+              <td>{{ inv.invoice_date or '—' }}</td>
+              <td class="fw-semibold">{{ inv.currency }} {{ '%.2f'|format(inv.grand_total) if inv.grand_total is not none else '—' }}</td>
+              <td><span class="step-badge badge-{{ inv.status|lower }}">{{ inv.status }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4">No matching invoices found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

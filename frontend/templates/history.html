@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Invoice History — Agentic AI Invoice Extractor{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div class="d-flex align-items-center gap-3">
+    <span class="page-hero-icon theme-blue"><i class="bi bi-clock-history"></i></span>
+    <div>
+      <h4 class="fw-bold mb-0">Invoice History</h4>
+      <div class="text-muted small">All processed invoices with agentic loop iterations, confidence, and exports</div>
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('api.export_report', fmt='csv', vendor=filters.vendor, status=filters.status, date_from=filters.date_from, date_to=filters.date_to) }}" class="btn-gradient">
+      <i class="bi bi-download"></i> Export to CSV
+    </a>
+    <a href="{{ url_for('api.export_report', fmt='xlsx', vendor=filters.vendor, status=filters.status, date_from=filters.date_from, date_to=filters.date_to) }}" class="btn-outline-clean">
+      <i class="bi bi-file-earmark-spreadsheet text-success"></i> Excel
+    </a>
+    <a href="{{ url_for('api.export_report', fmt='pdf', vendor=filters.vendor, status=filters.status, date_from=filters.date_from, date_to=filters.date_to) }}" class="btn-outline-clean">
+      <i class="bi bi-file-earmark-pdf text-danger"></i> PDF
+    </a>
+  </div>
+</div>
+
+<!-- 4 KPI Cards matching PPT Screenshot 2 -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div><div class="kpi-label">Total Processed</div><div class="kpi-value">{{ stats.total }}</div></div>
+      <div class="kpi-icon-box icon-blue"><i class="bi bi-file-earmark-text"></i></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div><div class="kpi-label">Avg Processing Time</div><div class="kpi-value">{{ stats.avg_time }}s</div></div>
+      <div class="kpi-icon-box icon-purple"><i class="bi bi-clock"></i></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div><div class="kpi-label">Success Rate</div><div class="kpi-value">{{ stats.success_rate }}%</div></div>
+      <div class="kpi-icon-box icon-green"><i class="bi bi-graph-up-arrow"></i></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div><div class="kpi-label">Avg Loop Iterations</div><div class="kpi-value">{{ stats.avg_iter }}</div></div>
+      <div class="kpi-icon-box icon-cyan"><i class="bi bi-activity"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Interactive Status Chips + Instant Search -->
+<div class="card-soft mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div class="segmented-tabs">
+      <a href="{{ url_for('main.history_page', status='ALL') }}" class="seg-tab-btn {% if filters.status == 'ALL' %}active{% endif %}">All</a>
+      <a href="{{ url_for('main.history_page', status='APPROVED') }}" class="seg-tab-btn {% if filters.status == 'APPROVED' %}active{% endif %}">
+        <i class="bi bi-check-circle text-success"></i> Approved
+      </a>
+      <a href="{{ url_for('main.history_page', status='NEEDS_REVIEW') }}" class="seg-tab-btn {% if filters.status == 'NEEDS_REVIEW' %}active{% endif %}">
+        <i class="bi bi-exclamation-triangle text-warning"></i> Needs Review
+      </a>
+      <a href="{{ url_for('main.history_page', status='REJECTED') }}" class="seg-tab-btn {% if filters.status == 'REJECTED' %}active{% endif %}">
+        <i class="bi bi-x-circle text-danger"></i> Rejected
+      </a>
+    </div>
+
+    <div class="input-group input-group-sm" style="max-width: 280px;">
+      <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+      <input type="text" id="instantTableFilter" class="form-control" placeholder="Instant filter vendor or #..." />
+    </div>
+  </div>
+
+  <form method="GET" class="row g-2 align-items-end">
+    <input type="hidden" name="status" value="{{ filters.status }}" />
+    <div class="col-md-3">
+      <label class="form-label small text-muted mb-1">Server Search</label>
+      <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Vendor, Invoice #, UID..." />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small text-muted mb-1">From Date</label>
+      <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small text-muted mb-1">To Date</label>
+      <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small text-muted mb-1">Sort By</label>
+      <select name="sort" class="form-select form-select-sm">
+        <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest First</option>
+        <option value="amount_desc" {% if filters.sort == 'amount_desc' %}selected{% endif %}>Amount: High → Low</option>
+        <option value="amount_asc" {% if filters.sort == 'amount_asc' %}selected{% endif %}>Amount: Low → High</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-1">
+      <button type="submit" class="btn-gradient btn-sm flex-grow-1 justify-content-center py-1">Apply</button>
+      <a href="{{ url_for('main.history_page') }}" class="btn-outline-clean btn-sm py-1" title="Reset">↺</a>
+    </div>
+  </form>
+</div>
+
+<!-- Processed Invoices Table Card matching PPT Screenshot 2 -->
+<div class="card-gradient-frame">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0"><i class="bi bi-file-earmark-text me-2 text-primary"></i>Processed Invoices</h5>
+    <span class="text-muted small">Showing <strong id="visibleCount">{{ invoices|length }}</strong> record(s)</span>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-clean mb-0" id="historyTable">
+      <thead>
+        <tr>
+          <th>Vendor</th>
+          <th>Invoice #</th>
+          <th>Date</th>
+          <th>Total</th>
+          <th>Tax</th>
+          <th>Loop Iterations</th>
+          <th>Time (s)</th>
+          <th>Status</th>
+          <th>Processed</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in invoices %}
+        <tr class="history-row">
+          <td class="fw-medium">
+            <a href="{{ url_for('main.invoice_result', invoice_id=inv.id) }}" class="text-decoration-none text-dark fw-semibold">
+              {{ inv.vendor_name or 'Unknown Vendor' }}
+            </a>
+            {% if inv.is_duplicate %}
+              <span class="badge bg-warning-subtle text-warning-emphasis ms-1">DUP</span>
+            {% endif %}
+          </td>
+          <td>{{ inv.invoice_number or '—' }}</td>
+          <td>{{ inv.invoice_date or '—' }}</td>
+          <td class="fw-semibold">{{ inv.currency }} {{ '%.2f'|format(inv.grand_total) if inv.grand_total is not none else '—' }}</td>
+          <td>{{ inv.currency }} {{ '%.2f'|format(inv.tax_amount) if inv.tax_amount is not none else '—' }}</td>
+          <td><span class="step-badge badge-iter">{{ inv.loop_iterations }}x</span></td>
+          <td>{{ '%.2f'|format(inv.processing_time_sec or 0.0) }}</td>
+          <td>
+            <span class="step-badge badge-{{ inv.status|lower }}">{{ inv.status|lower|replace('_',' ') }}</span>
+          </td>
+          <td class="text-muted">{{ inv.created_at.strftime('%m/%d/%Y') if inv.created_at else '' }}</td>
+          <td>
+            <div class="d-flex gap-2">
+              <a href="{{ url_for('main.invoice_result', invoice_id=inv.id) }}" class="btn-outline-clean py-1 px-2" title="View Results">
+                <i class="bi bi-eye"></i>
+              </a>
+              <a href="{{ url_for('main.agent_monitor', invoice_id=inv.id) }}" class="btn-outline-clean py-1 px-2" title="Agent Timeline">
+                <i class="bi bi-activity"></i>
+              </a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="10" class="text-center py-5 text-muted">
+            No processed invoices yet. <a href="{{ url_for('main.upload_page') }}">Upload or try a 1-click sample invoice →</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const filterInput = document.getElementById('instantTableFilter');
+filterInput?.addEventListener('input', () => {
+  const q = filterInput.value.toLowerCase().trim();
+  let visible = 0;
+  document.querySelectorAll('#historyTable tbody tr.history-row').forEach(tr => {
+    const match = !q || tr.textContent.toLowerCase().includes(q);
+    tr.style.display = match ? '' : 'none';
+    if (match) visible++;
+  });
+  document.getElementById('visibleCount').textContent = visible;
+});
+</script>
+{% endblock %}

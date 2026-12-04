@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+{% block title %}Upload &amp; Process — Agentic AI Invoice Extractor{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div class="d-flex align-items-center gap-3">
+    <span class="page-hero-icon theme-purple"><i class="bi bi-cloud-arrow-up-fill"></i></span>
+    <div>
+      <h4 class="fw-bold mb-0">Upload &amp; Autonomous Processing</h4>
+      <div class="text-muted small">Upload an invoice or trigger a 1-click sample to watch the 8-agent loop run live</div>
+    </div>
+  </div>
+  <div>
+    {% if api_configured %}
+      <span class="badge rounded-pill bg-success-subtle text-success px-3 py-2">
+        <i class="bi bi-cpu me-1"></i> OpenAI GPT-4o-mini + Tesseract OCR
+      </span>
+    {% else %}
+      <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis px-3 py-2">
+        <i class="bi bi-lightning-charge me-1"></i> Demo Fallback Mode (Local OCR Parser)
+      </span>
+    {% endif %}
+  </div>
+</div>
+
+<!-- PPT Screenshot 1: Clean Upload Dropzone -->
+<div id="uploadSection">
+  <div id="dropzone" class="upload-dropzone">
+    <div class="upload-circle-icon">
+      <i class="bi bi-upload"></i>
+    </div>
+    <h2 class="gradient-heading mb-2" style="font-size: 1.68rem;">Upload Invoice for AI Processing</h2>
+    <p class="text-muted mb-4" style="max-width: 480px; margin: 0 auto;">
+      Drag and drop your invoice file here, or click to browse.<br />
+      Supports PDF, JPG, PNG formats (up to 16 MB).
+    </p>
+
+    <input type="file" id="invoiceFileInput" accept=".pdf,.jpg,.jpeg,.png" hidden />
+    <button type="button" id="chooseFileBtn" class="btn-gradient px-4 py-2">
+      <i class="bi bi-file-earmark-text"></i> Choose File
+    </button>
+
+    <div class="feature-dots">
+      <span class="dot-blue">PDF Files</span>
+      <span class="dot-purple">Image Files</span>
+      <span class="dot-cyan">Instant Processing</span>
+    </div>
+  </div>
+
+  <!-- 1-Click Interactive Sample Triggers -->
+  <div class="card-soft mx-auto mb-3" style="max-width: 920px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <span class="small fw-semibold text-dark"><i class="bi bi-play-circle-fill text-primary me-1"></i>Quick Demo Invoices (1-Click Live Run):</span>
+      <span class="text-muted" style="font-size: 0.76rem;">Tests real OCR, validation, reviewer loop, and anomaly scoring</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="sample-chip" onclick="runSample('normal')">
+        <i class="bi bi-check-circle text-success"></i> QuickFix Services (Normal PDF)
+      </button>
+      <button type="button" class="sample-chip" onclick="runSample('gstin')">
+        <i class="bi bi-building text-primary"></i> GlobalParts (GSTIN + Multi-Item)
+      </button>
+      <button type="button" class="sample-chip" onclick="runSample('bad_total')">
+        <i class="bi bi-arrow-repeat text-warning"></i> Math Mismatch (Triggers Reviewer)
+      </button>
+      <button type="button" class="sample-chip" onclick="runSample('scanned')">
+        <i class="bi bi-image text-info"></i> Scanned PNG (Tesseract OCR)
+      </button>
+      <button type="button" class="sample-chip" onclick="runSample('anomaly')">
+        <i class="bi bi-shield-exclamation text-danger"></i> High-Risk Anomaly ($75k / 40% Tax)
+      </button>
+    </div>
+  </div>
+
+  <div id="uploadError" class="alert alert-danger mx-auto d-none" style="max-width: 920px;"></div>
+</div>
+
+<!-- PPT Screenshot 3: Live Animated Agentic Loop Processing -->
+<div id="processingSection" class="d-none mx-auto" style="max-width: 940px;">
+  <div class="card-gradient-frame mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+      <div>
+        <div class="d-inline-flex align-items-center gap-2 mb-1">
+          <span class="rounded-2 d-inline-block" style="width: 16px; height: 16px; background: var(--primary-purple);"></span>
+          <h4 class="mb-0 fw-bold" style="color: var(--primary-purple);">Agentic Loop Processing</h4>
+        </div>
+        <div class="text-muted small">
+          File: <strong id="activeFileName"></strong> • Autonomous Multi-Agent Pipeline
+        </div>
+      </div>
+      <div class="text-end">
+        <div class="fw-bold text-primary" id="progressLabel">0% Complete</div>
+        <div class="small text-muted">Elapsed: <span id="elapsedTimer">0.0s</span></div>
+      </div>
+    </div>
+
+    <div class="progress mb-4" style="height: 8px; border-radius: 999px;">
+      <div id="pipelineProgressBar" class="progress-bar progress-bar-striped progress-bar-animated"
+           style="width: 8%; background: var(--gradient-main);"></div>
+    </div>
+
+    <div id="stepsContainer"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('invoiceFileInput');
+const chooseFileBtn = document.getElementById('chooseFileBtn');
+const uploadError = document.getElementById('uploadError');
+const uploadSection = document.getElementById('uploadSection');
+const processingSection = document.getElementById('processingSection');
+const stepsContainer = document.getElementById('stepsContainer');
+
+const STEP_ORDER = ['ocr', 'extractor', 'validation', 'reviewer', 'duplicate', 'anomaly', 'decision', 'storage'];
+
+chooseFileBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  fileInput.click();
+});
+dropzone.addEventListener('click', () => fileInput.click());
+
+dropzone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropzone.classList.add('dragover');
+});
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) {
+    handleFileUpload(e.dataTransfer.files[0]);
+  }
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) {
+    handleFileUpload(fileInput.files[0]);
+  }
+});
+
+function renderStepCard(stepKey, stepData) {
+  const status = (stepData.status || 'pending').toLowerCase();
+  let icon = '<i class="bi bi-hourglass"></i>';
+  let badge = '<span class="step-badge bg-light text-secondary">Pending</span>';
+
+  if (status === 'done') {
+    icon = '<i class="bi bi-check-lg"></i>';
+    badge = '<span class="step-badge bg-success-subtle text-success">✓ Done</span>';
+  } else if (status === 'warning') {
+    icon = '<i class="bi bi-exclamation-triangle"></i>';
+    badge = '<span class="step-badge bg-warning-subtle text-warning-emphasis">Attention</span>';
+  } else if (status === 'failed') {
+    icon = '<i class="bi bi-x-lg"></i>';
+    badge = '<span class="step-badge bg-danger-subtle text-danger">Failed</span>';
+  } else if (status === 'skipped') {
+    icon = '<i class="bi bi-skip-forward"></i>';
+    badge = '<span class="step-badge bg-secondary-subtle text-secondary">Skipped</span>';
+  } else if (status === 'running') {
+    icon = '<span class="spinner-border spinner-border-sm"></span>';
+    badge = '<span class="step-badge bg-primary-subtle text-primary">Processing...</span>';
+  }
+
+  const detailHtml = stepData.detail
+    ? `<div class="step-detail-pill">${stepData.detail}</div>`
+    : '';
+
+  return `
+    <div class="agent-step-card status-${status}">
+      <div class="d-flex align-items-center gap-3">
+        <span class="step-circle">${icon}</span>
+        <div class="flex-grow-1">
+          <div class="d-flex align-items-center gap-2">
+            <strong class="small">${stepData.label}</strong>
+            ${badge}
+          </div>
+          <div class="small text-muted">${stepData.subtitle}</div>
+        </div>
+      </div>
+      ${detailHtml}
+    </div>
+  `;
+}
+
+function renderAllSteps(job) {
+  let html = '';
+  let finishedCount = 0;
+  for (const key of STEP_ORDER) {
+    if (job.steps && job.steps[key]) {
+      const st = (job.steps[key].status || 'pending').toLowerCase();
+      if (['done', 'warning', 'skipped', 'failed'].includes(st)) finishedCount++;
+      html += renderStepCard(key, job.steps[key]);
+    }
+  }
+  const pct = job.state === 'completed' ? 100 : Math.max(8, Math.round((finishedCount / STEP_ORDER.length) * 100));
+  document.getElementById('pipelineProgressBar').style.width = pct + '%';
+  document.getElementById('progressLabel').textContent = `${pct}% Complete`;
+
+  const completeStatus = job.state === 'completed' ? 'done' : (job.state === 'failed' ? 'failed' : 'running');
+  const completeText = job.state === 'completed'
+    ? 'Processing finished — opening Extraction Results...'
+    : (job.state === 'failed' ? (job.error || 'Processing failed') : 'Finalizing autonomous pipeline...');
+  html += `
+    <div class="agent-step-card status-${completeStatus} bg-white">
+      <div class="d-flex align-items-center gap-3">
+        <span class="step-circle">${job.state === 'completed' ? '<i class="bi bi-check2-all"></i>' : '<span class="spinner-border spinner-border-sm"></span>'}</span>
+        <div>
+          <strong class="small">Complete</strong>
+          <div class="small text-muted">${completeText}</div>
+        </div>
+      </div>
+    </div>
+  `;
+  stepsContainer.innerHTML = html;
+}
+
+function startPolling(jobId, fileName) {
+  document.getElementById('activeFileName').textContent = fileName;
+  uploadSection.classList.add('d-none');
+  processingSection.classList.remove('d-none');
+
+  const t0 = performance.now();
+  const timerHandle = setInterval(() => {
+    document.getElementById('elapsedTimer').textContent = ((performance.now() - t0) / 1000).toFixed(1) + 's';
+  }, 100);
+
+  const poll = setInterval(async () => {
+    const jr = await fetch(`/api/jobs/${jobId}`);
+    const job = await jr.json();
+    renderAllSteps(job);
+
+    if (job.state === 'completed' && job.result) {
+      clearInterval(poll);
+      clearInterval(timerHandle);
+      setTimeout(() => {
+        window.location.href = `/invoices/${job.result.invoice_id}`;
+      }, 650);
+    } else if (job.state === 'failed') {
+      clearInterval(poll);
+      clearInterval(timerHandle);
+    }
+  }, 300);
+}
+
+async function handleFileUpload(file) {
+  uploadError.classList.add('d-none');
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const res = await fetch('/api/invoices/process', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (!res.ok) {
+      uploadError.textContent = data.error || 'Upload failed.';
+      uploadError.classList.remove('d-none');
+      return;
+    }
+    startPolling(data.job_id, data.file_name);
+  } catch (err) {
+    uploadError.textContent = 'Network error uploading invoice: ' + err.message;
+    uploadError.classList.remove('d-none');
+  }
+}
+
+async function runSample(sampleKey) {
+  uploadError.classList.add('d-none');
+  try {
+    const res = await fetch(`/api/invoices/process-sample/${sampleKey}`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) {
+      uploadError.textContent = data.error || 'Failed to launch sample.';
+      uploadError.classList.remove('d-none');
+      return;
+    }
+    startPolling(data.job_id, data.file_name);
+  } catch (err) {
+    uploadError.textContent = 'Network error: ' + err.message;
+    uploadError.classList.remove('d-none');
+  }
+}
+</script>
+{% endblock %}

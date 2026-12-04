@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Analytics Dashboard — Agentic AI Invoice Extractor{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div class="d-flex align-items-center gap-3">
+    <span class="page-hero-icon theme-emerald"><i class="bi bi-grid-1x2-fill"></i></span>
+    <div>
+      <h4 class="fw-bold mb-0">Financial Analytics Dashboard</h4>
+      <div class="text-muted small">Live throughput, spend trends, vendor concentration, and exception breakdown</div>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('main.review_queue') }}" class="btn-outline-clean">
+      <i class="bi bi-person-check text-warning"></i> Review Queue ({{ nav_pending_count }})
+    </a>
+    <a href="{{ url_for('main.upload_page') }}" class="btn-gradient">
+      <i class="bi bi-plus-lg"></i> Upload Invoice
+    </a>
+  </div>
+</div>
+
+<!-- 8 Clickable Interactive KPI Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-lg-3">
+    <a href="{{ url_for('main.history_page') }}" class="kpi-card">
+      <div><div class="kpi-label">Total Invoices</div><div class="kpi-value">{{ kpis.total }}</div></div>
+      <div class="kpi-icon-box icon-blue"><i class="bi bi-receipt-cutoff"></i></div>
+    </a>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <a href="{{ url_for('main.history_page', status='APPROVED') }}" class="kpi-card">
+      <div><div class="kpi-label">Approved Invoices</div><div class="kpi-value text-success">{{ kpis.approved }}</div></div>
+      <div class="kpi-icon-box icon-green"><i class="bi bi-check-circle"></i></div>
+    </a>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <a href="{{ url_for('main.review_queue') }}" class="kpi-card">
+      <div><div class="kpi-label">Pending Reviews</div><div class="kpi-value text-warning">{{ kpis.pending }}</div></div>
+      <div class="kpi-icon-box icon-amber"><i class="bi bi-hourglass-split"></i></div>
+    </a>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <a href="{{ url_for('main.history_page', status='REJECTED') }}" class="kpi-card">
+      <div><div class="kpi-label">Rejected / Duplicates</div><div class="kpi-value text-danger">{{ kpis.rejected }} / {{ kpis.duplicates }}</div></div>
+      <div class="kpi-icon-box icon-red"><i class="bi bi-shield-x"></i></div>
+    </a>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <a href="{{ url_for('main.reports_page') }}" class="kpi-card">
+      <div><div class="kpi-label">Total Invoice Value</div><div class="kpi-value">${{ '{:,.2f}'.format(kpis.total_value) }}</div></div>
+      <div class="kpi-icon-box icon-purple"><i class="bi bi-cash-stack"></i></div>
+    </a>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <a href="{{ url_for('main.reports_page') }}" class="kpi-card">
+      <div><div class="kpi-label">Total Tax Amount</div><div class="kpi-value">${{ '{:,.2f}'.format(kpis.total_tax) }}</div></div>
+      <div class="kpi-icon-box icon-cyan"><i class="bi bi-percent"></i></div>
+    </a>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <a href="{{ url_for('main.monitor_latest') }}" class="kpi-card">
+      <div><div class="kpi-label">Avg Processing Time</div><div class="kpi-value">{{ kpis.avg_time }}s</div></div>
+      <div class="kpi-icon-box icon-blue"><i class="bi bi-stopwatch"></i></div>
+    </a>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <a href="{{ url_for('main.monitor_latest') }}" class="kpi-card">
+      <div><div class="kpi-label">Avg Agent Iterations</div><div class="kpi-value">{{ kpis.avg_iter }}x</div></div>
+      <div class="kpi-icon-box icon-purple"><i class="bi bi-arrow-repeat"></i></div>
+    </a>
+  </div>
+</div>
+
+<!-- Chart.js Analytics -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="card-soft h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-graph-up text-primary me-2"></i>Monthly Invoice Spend Trends</h6>
+      <canvas id="monthlyChart" height="220"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card-soft h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart text-info me-2"></i>Vendor-wise Expenditure</h6>
+      <canvas id="vendorChart" height="220"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-3">
+    <div class="card-soft h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart text-success me-2"></i>Status Distribution</h6>
+      <canvas id="statusChart" height="220"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Invoices -->
+<div class="card-gradient-frame">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="fw-bold mb-0">Recent Processed Invoices</h6>
+    <a href="{{ url_for('main.history_page') }}" class="btn-outline-clean btn-sm">View All</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-clean mb-0">
+      <thead>
+        <tr>
+          <th>UID</th>
+          <th>Vendor</th>
+          <th>Invoice #</th>
+          <th>Date</th>
+          <th>Amount</th>
+          <th>Confidence</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in recent_invoices %}
+        <tr>
+          <td><a href="{{ url_for('main.invoice_result', invoice_id=inv.id) }}" class="fw-semibold text-decoration-none">{{ inv.invoice_uid }}</a></td>
+          <td>{{ inv.vendor_name or '—' }}</td>
+          <td>{{ inv.invoice_number or '—' }}</td>
+          <td>{{ inv.invoice_date or '—' }}</td>
+          <td class="fw-semibold">{{ inv.currency }} {{ '%.2f'|format(inv.grand_total) if inv.grand_total is not none else '—' }}</td>
+          <td>{{ (inv.confidence_overall * 100)|int }}%</td>
+          <td><span class="step-badge badge-{{ inv.status|lower }}">{{ inv.status }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-4">No invoices processed yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+fetch('/api/dashboard/charts')
+  .then(r => r.json())
+  .then(data => {
+    new Chart(document.getElementById('monthlyChart'), {
+      type: 'line',
+      data: {
+        labels: data.monthly.labels.length ? data.monthly.labels : ['No Data'],
+        datasets: [{
+          label: 'Invoice Spend',
+          data: data.monthly.amounts.length ? data.monthly.amounts : [0],
+          borderColor: '#6d5ae6',
+          backgroundColor: 'rgba(109, 90, 230, 0.14)',
+          fill: true,
+          tension: 0.35
+        }]
+      },
+      options: { plugins: { legend: { display: false } }, responsive: true }
+    });
+
+    new Chart(document.getElementById('vendorChart'), {
+      type: 'bar',
+      data: {
+        labels: data.vendors.labels.length ? data.vendors.labels : ['No Data'],
+        datasets: [{
+          label: 'Total Spend',
+          data: data.vendors.amounts.length ? data.vendors.amounts : [0],
+          backgroundColor: ['#6d5ae6', '#4f7df3', '#14b8d4', '#8b5cf6', '#3b82f6', '#06b6d4', '#a855f7'],
+          borderRadius: 8
+        }]
+      },
+      options: { plugins: { legend: { display: false } }, responsive: true }
+    });
+
+    const s = data.status_distribution;
+    new Chart(document.getElementById('statusChart'), {
+      type: 'doughnut',
+      data: {
+        labels: ['Approved', 'Needs Review', 'Rejected'],
+        datasets: [{
+          data: [s.APPROVED || 0, s.NEEDS_REVIEW || 0, s.REJECTED || 0],
+          backgroundColor: ['#16a34a', '#f59e0b', '#dc2626']
+        }]
+      },
+      options: { responsive: true }
+    });
+  });
+</script>
+{% endblock %}

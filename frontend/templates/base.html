@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Agentic AI Invoice Extractor{% endblock %}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" />
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+{% if user %}
+<div class="app-shell">
+  <!-- Distinct Color-Coded Sidebar Navigation -->
+  <aside id="appSidebar" class="app-sidebar">
+    <a href="{{ url_for('main.upload_page') }}" class="d-flex align-items-center gap-3 text-decoration-none px-2 mb-3">
+      <span class="brand-icon"><i class="bi bi-stars"></i></span>
+      <div>
+        <div class="brand-title" style="font-size: 0.98rem;">Agentic Invoice</div>
+        <div class="brand-subtitle">Autonomous AI Suite</div>
+      </div>
+    </a>
+
+    <div class="sidebar-section-label">Agentic Pipeline</div>
+    <a href="{{ url_for('main.upload_page') }}" class="sidebar-nav-item {% if active_nav == 'upload' %}active{% endif %}">
+      <span class="d-flex align-items-center gap-2">
+        <span class="nav-icon-badge theme-purple"><i class="bi bi-cloud-arrow-up-fill"></i></span>
+        <span>Upload &amp; Process</span>
+      </span>
+      <span class="nav-pill-count bg-primary-subtle text-primary">AI</span>
+    </a>
+    <a href="{{ url_for('main.history_page') }}" class="sidebar-nav-item {% if active_nav == 'history' %}active{% endif %}">
+      <span class="d-flex align-items-center gap-2">
+        <span class="nav-icon-badge theme-blue"><i class="bi bi-clock-history"></i></span>
+        <span>Invoice History</span>
+      </span>
+      <span class="nav-pill-count bg-light text-secondary border">{{ nav_total_count }}</span>
+    </a>
+    <a href="{{ url_for('main.monitor_latest') }}" class="sidebar-nav-item {% if active_nav == 'monitor' %}active{% endif %}">
+      <span class="d-flex align-items-center gap-2">
+        <span class="nav-icon-badge theme-indigo"><i class="bi bi-activity"></i></span>
+        <span>Agent Monitor</span>
+      </span>
+    </a>
+
+    <div class="sidebar-section-label">Finance Operations</div>
+    <a href="{{ url_for('main.dashboard') }}" class="sidebar-nav-item {% if active_nav == 'dashboard' %}active{% endif %}">
+      <span class="d-flex align-items-center gap-2">
+        <span class="nav-icon-badge theme-emerald"><i class="bi bi-grid-1x2-fill"></i></span>
+        <span>Analytics Dashboard</span>
+      </span>
+    </a>
+    <a href="{{ url_for('main.review_queue') }}" class="sidebar-nav-item {% if active_nav == 'review' %}active{% endif %}">
+      <span class="d-flex align-items-center gap-2">
+        <span class="nav-icon-badge theme-amber"><i class="bi bi-person-check-fill"></i></span>
+        <span>Human Review</span>
+      </span>
+      {% if nav_pending_count > 0 %}
+      <span class="nav-pill-count bg-warning text-dark">{{ nav_pending_count }}</span>
+      {% endif %}
+    </a>
+    <a href="{{ url_for('main.vendors_page') }}" class="sidebar-nav-item {% if active_nav == 'vendors' %}active{% endif %}">
+      <span class="d-flex align-items-center gap-2">
+        <span class="nav-icon-badge theme-violet"><i class="bi bi-building-check"></i></span>
+        <span>Vendor Master</span>
+      </span>
+    </a>
+
+    <div class="sidebar-section-label">Insights &amp; Quality</div>
+    <a href="{{ url_for('main.reports_page') }}" class="sidebar-nav-item {% if active_nav == 'reports' %}active{% endif %}">
+      <span class="d-flex align-items-center gap-2">
+        <span class="nav-icon-badge theme-teal"><i class="bi bi-file-earmark-bar-graph-fill"></i></span>
+        <span>Reports &amp; Exports</span>
+      </span>
+    </a>
+    <a href="{{ url_for('main.evaluation_page') }}" class="sidebar-nav-item {% if active_nav == 'evaluation' %}active{% endif %}">
+      <span class="d-flex align-items-center gap-2">
+        <span class="nav-icon-badge theme-rose"><i class="bi bi-speedometer2"></i></span>
+        <span>Model Evaluation</span>
+      </span>
+    </a>
+
+    <div class="mt-auto pt-3 border-top">
+      <div class="d-flex align-items-center justify-content-between px-2 py-2 rounded-3 bg-light">
+        <div>
+          <div class="small fw-semibold">{{ user.full_name }}</div>
+          <div class="text-muted" style="font-size: 0.72rem;">Role: <span class="text-uppercase fw-semibold">{{ user.role }}</span></div>
+        </div>
+        <a href="{{ url_for('auth.logout') }}" class="btn-outline-clean px-2 py-1" title="Sign Out">
+          <i class="bi bi-box-arrow-right"></i>
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="app-main-wrap">
+    <header class="topbar">
+      <div class="d-flex align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+          <button type="button" class="btn-outline-clean d-lg-none px-2 py-1" onclick="document.getElementById('appSidebar').classList.toggle('open')">
+            <i class="bi bi-list fs-5"></i>
+          </button>
+          <div>
+            <div class="brand-title">Agentic AI Invoice Extractor</div>
+            <div class="brand-subtitle">With Extractor + Reviewer Models &amp; Multi-Agent Validation Loop</div>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <a href="{{ url_for('main.upload_page') }}" class="btn-gradient d-none d-sm-inline-flex">
+            <i class="bi bi-plus-lg"></i> Process Invoice
+          </a>
+          <a href="{{ url_for('main.history_page') }}" class="btn-outline-clean">
+            <i class="bi bi-clock-history"></i> View History
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for cat, msg in messages %}
+            <div class="alert alert-{{ cat if cat != 'error' else 'danger' }} alert-dismissible fade show" role="alert">
+              {{ msg }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+<main class="container py-5">
+  {% block auth_content %}{% endblock %}
+</main>
+{% endif %}
+
+<!-- Global Toast Container -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
+  <div id="globalToast" class="toast align-items-center border-0 shadow-lg" role="alert">
+    <div class="d-flex">
+      <div class="toast-body fw-medium" id="globalToastBody"></div>
+      <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+function showToast(message, variant = 'primary') {
+  const el = document.getElementById('globalToast');
+  const body = document.getElementById('globalToastBody');
+  el.className = `toast align-items-center border-0 shadow-lg text-bg-${variant}`;
+  body.textContent = message;
+  bootstrap.Toast.getOrCreateInstance(el, { delay: 2600 }).show();
+}
+
+function copyText(text, label = 'Value') {
+  if (!text || text === '—') return;
+  navigator.clipboard.writeText(text).then(() => showToast(`${label} copied: ${text}`, 'success'));
+}
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

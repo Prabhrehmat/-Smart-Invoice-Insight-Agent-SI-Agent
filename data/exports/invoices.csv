@@ -1,0 +1,6 @@
+id,invoice_uid,vendor_name,vendor_gstin,invoice_number,invoice_date,due_date,currency,subtotal,tax_amount,discount,grand_total,status,confidence_overall,loop_iterations,processing_time_sec,anomaly_risk_score,is_duplicate,processing_mode,file_name,created_at
+5,INV-BD78E22BA5,# CN-17,,,2018-06-29,,USD,630.0,,0.0,662.75,REJECTED,76.6,2,2.27,20.0,True,demo_fallback,invoice.png,2026-12-04T18:00:37.964671
+4,INV-0715FFACD9,GlobalParts Manufacturing,27AABCG1234F1Z5,GF-2-2023,2023-02-22,2023-03-24,INR,2200.0,220.0,0.0,2420.0,REJECTED,92.5,2,0.05,20.0,True,demo_fallback,inv_02_globalparts.pdf,2026-12-04T18:00:22.232030
+3,INV-6492917563,GlobalParts Manufacturing,27AABCG1234F1Z5,GF-2-2023,2023-02-22,2023-03-24,INR,2200.0,220.0,0.0,2420.0,APPROVED,92.5,2,0.13,0.0,False,demo_fallback,inv_02_globalparts.pdf,2026-12-04T18:00:13.464532
+2,INV-E3ACD62E87,# CN-17,,,2018-06-29,,USD,630.0,,0.0,662.75,APPROVED,76.6,2,2.11,0.0,False,demo_fallback,invoice.png,2026-12-03T18:07:05.937632
+1,INV-D9E0E09823,Estelle Darcy Samira Hadid,,,2022-06-26,,USD,,,0.0,,NEEDS_REVIEW,56.6,2,1.18,0.0,False,demo_fallback,images.jpg,2026-12-03T18:02:54.963874

@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% block title %}Extraction Results — {{ invoice.invoice_uid }}{% endblock %}
+
+{% block content %}
+<!-- PPT Screenshot 4 Top Results Card -->
+<div class="card-gradient-frame mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <h3 class="gradient-heading mb-0">Extraction Results</h3>
+        <span class="badge bg-light text-secondary border">{{ invoice.invoice_uid }}</span>
+      </div>
+      <div class="text-muted small">
+        Processed through <strong>{{ invoice.loop_iterations }}</strong> agentic loop iteration(s)
+        • <strong>{{ invoice.processing_time_sec }}s</strong>
+        • Mode:
+        {% if invoice.processing_mode == 'openai' %}
+          <span class="badge bg-primary-subtle text-primary">OpenAI GPT-4o-mini</span>
+        {% else %}
+          <span class="badge bg-warning-subtle text-warning-emphasis">Demo Fallback Parser</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      {% if invoice.status == 'APPROVED' %}
+        <span class="step-badge badge-approved px-3 py-2 fs-6"><i class="bi bi-check-lg me-1"></i>Approved</span>
+      {% elif invoice.status == 'NEEDS_REVIEW' %}
+        <span class="step-badge badge-needs_review px-3 py-2 fs-6"><i class="bi bi-exclamation-triangle me-1"></i>Needs Review</span>
+      {% else %}
+        <span class="step-badge badge-rejected px-3 py-2 fs-6"><i class="bi bi-x-circle me-1"></i>Rejected</span>
+      {% endif %}
+      <span class="step-badge badge-iter px-3 py-2">Confidence: {{ confidence_report.get('overall_percent', 0) }}%</span>
+    </div>
+  </div>
+
+  <div class="alert alert-light border small mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <span><strong><i class="bi bi-cpu me-1 text-primary"></i>Decision Rationale:</strong> {{ invoice.decision_reason }}</span>
+    <span class="badge {% if invoice.anomaly_risk_score >= 60 %}bg-danger-subtle text-danger{% elif invoice.anomaly_risk_score >= 25 %}bg-warning-subtle text-warning-emphasis{% else %}bg-success-subtle text-success{% endif %}">
+      Risk: {{ invoice.anomaly_risk_score|round(0)|int }}/100
+    </span>
+  </div>
+
+  <!-- Interactive Result Section Switcher -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div class="segmented-tabs" role="tablist">
+      <button class="seg-tab-btn active" data-bs-toggle="pill" data-bs-target="#tab-fields" type="button">
+        <i class="bi bi-card-checklist text-primary"></i> Extracted Fields
+      </button>
+      <button class="seg-tab-btn" data-bs-toggle="pill" data-bs-target="#tab-items" type="button">
+        <i class="bi bi-table text-info"></i> Line Items ({{ invoice.line_items|length }})
+      </button>
+      <button class="seg-tab-btn" data-bs-toggle="pill" data-bs-target="#tab-validation" type="button">
+        <i class="bi bi-check2-square text-success"></i> Validation &amp; Reviewer
+      </button>
+      <button class="seg-tab-btn" data-bs-toggle="pill" data-bs-target="#tab-risk" type="button">
+        <i class="bi bi-shield-exclamation text-warning"></i> Duplicates &amp; Risk
+      </button>
+      <button class="seg-tab-btn" data-bs-toggle="pill" data-bs-target="#tab-document" type="button">
+        <i class="bi bi-file-earmark-image text-purple"></i> Original Preview &amp; OCR
+      </button>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('main.upload_page') }}" class="btn-gradient">
+        <i class="bi bi-plus-circle"></i> Process Another Invoice
+      </a>
+      <a href="{{ url_for('main.agent_monitor', invoice_id=invoice.id) }}" class="btn-outline-clean">
+        <i class="bi bi-activity"></i> Agent Timeline
+      </a>
+      {% if user.role in ['admin', 'reviewer'] %}
+      <a href="{{ url_for('main.review_queue', invoice_id=invoice.id) }}" class="btn-outline-clean">
+        <i class="bi bi-person-check"></i> Human Review
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="tab-content">
+    <!-- TAB 1: Extracted Fields + Side Preview -->
+    <div class="tab-pane fade show active" id="tab-fields">
+      <div class="row g-4">
+        <div class="col-lg-8">
+          <div class="row g-3">
+            {% set fields_meta = [
+              ('vendor_name', 'Vendor Name', invoice.vendor_name or '—', 'bi-building text-primary'),
+              ('invoice_number', 'Invoice Number', invoice.invoice_number or '—', 'bi-hash text-purple'),
+              ('invoice_date', 'Invoice Date', invoice.invoice_date or '—', 'bi-calendar3 text-info'),
+              ('grand_total', 'Total Amount', (invoice.currency ~ ' ' ~ ('%.2f'|format(invoice.grand_total))) if invoice.grand_total is not none else '—', 'bi-currency-dollar text-success'),
+              ('tax_amount', 'Tax Amount', (invoice.currency ~ ' ' ~ ('%.2f'|format(invoice.tax_amount))) if invoice.tax_amount is not none else '—', 'bi-receipt text-warning'),
+              ('subtotal', 'Subtotal (Before Tax)', (invoice.currency ~ ' ' ~ ('%.2f'|format(invoice.subtotal))) if invoice.subtotal is not none else '—', 'bi-calculator text-primary'),
+              ('due_date', 'Due Date', invoice.due_date or '—', 'bi-calendar-check text-secondary'),
+              ('vendor_gstin', 'Vendor GSTIN', invoice.vendor_gstin or '—', 'bi-upc-scan text-dark'),
+              ('discount', 'Discount', (invoice.currency ~ ' ' ~ ('%.2f'|format(invoice.discount or 0.0))), 'bi-tag text-info'),
+              ('payment_terms', 'Payment Terms', invoice.payment_terms or '—', 'bi-file-text text-muted')
+            ] %}
+
+            {% for fkey, flabel, fval, ficon in fields_meta %}
+              {% set fconf = confidence_report.get('fields', {}).get(fkey, {}) %}
+              {% set pct = fconf.get('percent') %}
+              <div class="col-md-6">
+                <div class="field-card h-100">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="small text-muted"><i class="bi {{ ficon }} me-1"></i>{{ flabel }}</span>
+                    <div class="d-flex align-items-center gap-1">
+                      {% if pct is not none %}
+                        <span class="badge {% if pct >= 80 %}bg-success-subtle text-success{% elif pct >= 60 %}bg-warning-subtle text-warning-emphasis{% else %}bg-danger-subtle text-danger{% endif %}">
+                          {{ pct }}%
+                        </span>
+                      {% endif %}
+                      <button type="button" class="copy-btn" onclick="copyText('{{ fval|e }}', '{{ flabel }}')" title="Copy">
+                        <i class="bi bi-clipboard"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="fs-5 fw-bold text-dark text-break">{{ fval }}</div>
+                  {% if pct is not none %}
+                    <div class="conf-bar-track">
+                      <div class="conf-bar-fill {% if pct >= 80 %}bg-success{% elif pct >= 60 %}bg-warning{% else %}bg-danger{% endif %}" style="width: {{ pct }}%;"></div>
+                    </div>
+                    {% set ind = fconf.get('indicators', {}) %}
+                    <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                      OCR {{ (ind.get('ocr_quality', 0)*100)|int }}% ·
+                      Evidence {{ (ind.get('evidence_match', 0)*100)|int }}% ·
+                      Rules {{ (ind.get('validation_signal', 0)*100)|int }}% ·
+                      Model {{ (ind.get('model_assessment', 0)*100)|int }}%
+                    </div>
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="col-lg-4">
+          <div class="card-soft h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <strong class="small"><i class="bi bi-eye me-1 text-primary"></i>Quick Document Preview</strong>
+              <a href="{{ url_for('main.serve_original_file', invoice_id=invoice.id) }}" target="_blank" class="small text-decoration-none">Open Full</a>
+            </div>
+            {% if has_preview %}
+              <img src="{{ url_for('main.serve_preview', invoice_uid=invoice.invoice_uid) }}" alt="Invoice Preview" class="invoice-preview-img" />
+            {% else %}
+              <div class="p-4 text-center text-muted border rounded-3">Preview image unavailable.</div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: Line Items -->
+    <div class="tab-pane fade" id="tab-items">
+      {% if invoice.line_items %}
+      <div class="table-responsive">
+        <table class="table table-clean mb-0">
+          <thead>
+            <tr><th>#</th><th>Description</th><th>Quantity</th><th>Unit Price</th><th>Line Total</th></tr>
+          </thead>
+          <tbody>
+            {% for li in invoice.line_items %}
+            <tr>
+              <td>{{ li.line_no }}</td>
+              <td class="fw-medium">{{ li.description }}</td>
+              <td>{{ li.quantity }}</td>
+              <td>{{ invoice.currency }} {{ '%.2f'|format(li.unit_price) }}</td>
+              <td class="fw-bold">{{ invoice.currency }} {{ '%.2f'|format(li.line_total) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-5">No separate line-item rows detected on this invoice.</div>
+      {% endif %}
+    </div>
+
+    <!-- TAB 3: Validation & Reviewer Diff -->
+    <div class="tab-pane fade" id="tab-validation">
+      <div class="row g-3">
+        {% for vr in invoice.validation_results %}
+          {% set issues = safe_json(vr.issues_json, []) %}
+          <div class="col-md-6">
+            <div class="card-soft h-100">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <strong>Pass {{ vr.iteration }} — {{ vr.stage|title }} Validation</strong>
+                {% if vr.is_valid %}
+                  <span class="step-badge badge-approved">Passed</span>
+                {% else %}
+                  <span class="step-badge badge-needs_review">{{ vr.error_count }} Critical · {{ vr.warning_count }} Warnings</span>
+                {% endif %}
+              </div>
+              {% if issues %}
+                <ul class="small mb-0 ps-3">
+                  {% for iss in issues %}
+                    <li class="{% if iss.severity == 'critical' %}text-danger{% else %}text-warning-emphasis{% endif %} mb-1">
+                      <strong>[{{ iss.code }}]</strong> {{ iss.message }}
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <div class="small text-success"><i class="bi bi-check-circle me-1"></i>All financial &amp; format rules passed.</div>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+
+      {% for log in invoice.agent_logs if 'Reviewer' in log.agent_name %}
+        {% set corr = safe_json(log.corrections_json, []) %}
+        <div class="card-soft mt-3">
+          <strong class="small text-primary d-block mb-2"><i class="bi bi-magic me-1"></i>Reviewer Agent Self-Corrections (Pass {{ log.iteration }})</strong>
+          {% if corr %}
+            <ul class="small mb-0 ps-3">
+              {% for c in corr %}
+                <li><strong>{{ c.field }}:</strong> <code>{{ c.old_value }}</code> → <code>{{ c.new_value }}</code> — {{ c.reason }}</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <div class="small text-muted">{{ log.summary }}</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <!-- TAB 4: Duplicates & Anomaly -->
+    <div class="tab-pane fade" id="tab-risk">
+      <div class="row g-4">
+        <div class="col-md-6">
+          <div class="card-soft h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-files me-2 text-primary"></i>Duplicate Detection</h6>
+            {% if invoice.duplicate_records %}
+              {% for dup in invoice.duplicate_records %}
+                <div class="alert alert-warning small">
+                  <strong>{{ dup.match_type|replace('_',' ')|title }}</strong> ({{ (dup.similarity_score*100)|int }}% similarity)<br />
+                  {{ dup.details }}
+                  <a href="{{ url_for('main.invoice_result', invoice_id=dup.matched_invoice_id) }}" class="fw-semibold ms-1">Inspect Match →</a>
+                </div>
+              {% endfor %}
+            {% else %}
+              <div class="text-success small"><i class="bi bi-check-circle me-1"></i>No duplicate invoices found in database.</div>
+            {% endif %}
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="card-soft h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h6 class="fw-bold mb-0"><i class="bi bi-shield-exclamation me-2 text-warning"></i>Potential Anomaly Analysis</h6>
+              <span class="step-badge {% if invoice.anomaly_risk_score >= 60 %}badge-rejected{% elif invoice.anomaly_risk_score >= 25 %}badge-needs_review{% else %}badge-approved{% endif %}">
+                Score: {{ invoice.anomaly_risk_score|round(0)|int }}/100
+              </span>
+            </div>
+            {% for anom in invoice.anomaly_records %}
+              {% set rules = safe_json(anom.triggered_rules_json, []) %}
+              {% if rules %}
+                {% for r in rules %}
+                  <div class="alert alert-warning small mb-2">
+                    <strong>{{ r.label }} ({{ r.rule }}):</strong> {{ r.explanation }}
+                  </div>
+                {% endfor %}
+              {% else %}
+                <div class="text-success small"><i class="bi bi-shield-check me-1"></i>No suspicious financial patterns triggered.</div>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: Document & OCR Inspector -->
+    <div class="tab-pane fade" id="tab-document">
+      <div class="row g-4">
+        <div class="col-md-6">
+          <div class="card-soft h-100">
+            <h6 class="fw-bold mb-3">Original Invoice Document</h6>
+            {% if has_preview %}
+              <img src="{{ url_for('main.serve_preview', invoice_uid=invoice.invoice_uid) }}" alt="Preview" class="invoice-preview-img" />
+            {% endif %}
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="card-soft h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="fw-bold mb-0">Extracted OCR Text</h6>
+              <span class="badge bg-info-subtle text-info-emphasis">OCR Quality: {{ (invoice.ocr_quality_score*100)|int }}%</span>
+            </div>
+            <pre class="p-3 rounded-3 bg-light border small mb-0" style="max-height: 500px; overflow-y: auto; white-space: pre-wrap;">{{ invoice.ocr_text }}</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

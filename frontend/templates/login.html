@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Sign In — Agentic AI Invoice Extractor{% endblock %}
+
+{% block auth_content %}
+<div class="row justify-content-center align-items-center" style="min-height: 82vh;">
+  <div class="col-md-6 col-lg-4">
+    <div class="card-gradient-frame">
+      <div class="text-center mb-4">
+        <span class="brand-icon mb-3" style="width: 56px; height: 56px; font-size: 1.5rem;">
+          <i class="bi bi-stars"></i>
+        </span>
+        <h3 class="gradient-heading mb-1">Agentic AI Invoice Extractor</h3>
+        <p class="text-muted small mb-0">Sign in to access autonomous processing &amp; analytics</p>
+      </div>
+
+      {% if error %}
+      <div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+      {% endif %}
+
+      <form method="POST" action="{{ url_for('auth.login', next=request.args.get('next', '')) }}">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Username or Email</label>
+          <input type="text" name="username" id="usernameInput" class="form-control" placeholder="admin" required autofocus />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Password</label>
+          <input type="password" name="password" id="passwordInput" class="form-control" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn-gradient w-100 justify-content-center py-2">
+          <i class="bi bi-shield-lock"></i> Sign In
+        </button>
+      </form>
+
+      <hr class="my-4" />
+      <div class="small text-muted mb-2 fw-semibold">1-Click Demo Sign-In (Role-Based Access):</div>
+      <div class="d-grid gap-2">
+        <button type="button" class="btn-outline-clean justify-content-between" onclick="fillDemo('admin','admin123')">
+          <span><strong>admin</strong> · Full System Control</span>
+          <span class="badge bg-primary-subtle text-primary">Admin</span>
+        </button>
+        <button type="button" class="btn-outline-clean justify-content-between" onclick="fillDemo('reviewer','reviewer123')">
+          <span><strong>reviewer</strong> · Human Review &amp; Vendors</span>
+          <span class="badge bg-warning-subtle text-warning-emphasis">Reviewer</span>
+        </button>
+        <button type="button" class="btn-outline-clean justify-content-between" onclick="fillDemo('viewer','viewer123')">
+          <span><strong>viewer</strong> · Upload &amp; Read-Only</span>
+          <span class="badge bg-secondary-subtle text-secondary">Viewer</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function fillDemo(u, p) {
+  document.getElementById('usernameInput').value = u;
+  document.getElementById('passwordInput').value = p;
+  document.querySelector('form').submit();
+}
+</script>
+{% endblock %}

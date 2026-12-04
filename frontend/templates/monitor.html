@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Agent Activity Monitor — Agentic AI Invoice Extractor{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div class="d-flex align-items-center gap-3">
+    <span class="page-hero-icon theme-indigo"><i class="bi bi-activity"></i></span>
+    <div>
+      <h4 class="fw-bold mb-0">Agent Activity Monitor</h4>
+      <div class="text-muted small">Step-by-step agent execution timeline, latency breakdown, issues &amp; JSON outputs</div>
+    </div>
+  </div>
+  {% if recent_list is defined and recent_list %}
+  <div class="d-flex align-items-center gap-2">
+    <span class="small text-muted fw-semibold">Switch Run:</span>
+    <select class="form-select form-select-sm" style="width: 280px;" onchange="if(this.value) window.location='/invoices/' + this.value + '/monitor'">
+      {% for item in recent_list %}
+        <option value="{{ item.id }}" {% if invoice and item.id == invoice.id %}selected{% endif %}>
+          {{ item.invoice_uid }} — {{ item.vendor_name or item.file_name }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+</div>
+
+{% if invoice %}
+<div class="card-gradient-frame mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <h5 class="fw-bold mb-0">{{ invoice.invoice_uid }} — {{ invoice.vendor_name or invoice.file_name }}</h5>
+      <div class="small text-muted">
+        Total Pipeline Time: <strong>{{ invoice.processing_time_sec }}s</strong> • Loop Iterations: <strong>{{ invoice.loop_iterations }}x</strong> • Status:
+        <span class="step-badge badge-{{ invoice.status|lower }}">{{ invoice.status }}</span>
+      </div>
+    </div>
+    <a href="{{ url_for('main.invoice_result', invoice_id=invoice.id) }}" class="btn-outline-clean">
+      <i class="bi bi-file-earmark-text"></i> View Extraction Results
+    </a>
+  </div>
+
+  {% for log in invoice.agent_logs %}
+    {% set issues = safe_json(log.issues_json, []) %}
+    {% set corrections = safe_json(log.corrections_json, []) %}
+    <div class="agent-step-card status-{{ log.status|lower }}">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div class="d-flex align-items-center gap-3">
+          <span class="step-circle">
+            {% if log.status == 'DONE' %}<i class="bi bi-check-lg"></i>
+            {% elif log.status == 'WARNING' %}<i class="bi bi-exclamation-triangle"></i>
+            {% elif log.status == 'FAILED' %}<i class="bi bi-x-lg"></i>
+            {% else %}<i class="bi bi-skip-forward"></i>{% endif %}
+          </span>
+          <div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <strong>Step {{ log.step_order }}: {{ log.agent_name }}</strong>
+              <span class="step-badge bg-white border text-dark">Iter {{ log.iteration }}</span>
+              <span class="step-badge bg-light text-secondary">{{ log.status }}</span>
+            </div>
+            <div class="small text-muted mt-1">{{ log.summary }}</div>
+          </div>
+        </div>
+        <div class="text-end small text-muted">
+          <div class="fw-semibold text-dark">{{ '%.1f'|format(log.duration_ms) }} ms</div>
+          <div>{{ log.started_at[11:19] }} → {{ log.ended_at[11:19] }} UTC</div>
+        </div>
+      </div>
+
+      {% if issues %}
+        <div class="step-detail-pill mt-2">
+          <strong>Issues Identified:</strong>
+          <ul class="mb-0 ps-3 mt-1">
+            {% for i in issues %}
+              <li>[{{ i.code }}] {{ i.message }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      {% if corrections %}
+        <div class="step-detail-pill mt-2" style="background: rgba(22, 163, 74, 0.1);">
+          <strong>Corrections Performed:</strong>
+          <ul class="mb-0 ps-3 mt-1">
+            {% for c in corrections %}
+              <li><strong>{{ c.field }}:</strong> {{ c.old_value }} → {{ c.new_value }} ({{ c.reason }})</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      {% if log.output_json and log.output_json != '{}' %}
+      <details class="mt-2">
+        <summary class="small text-primary fw-semibold" style="cursor: pointer;">Inspect Agent Output Payload</summary>
+        <pre class="mt-2 p-2 rounded bg-white border small mb-0" style="max-height: 180px; overflow: auto;">{{ log.output_json }}</pre>
+      </details>
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card-soft text-center py-5 text-muted">
+  No agent runs recorded yet. <a href="{{ url_for('main.upload_page') }}">Upload or try a 1-click sample invoice</a> to watch the multi-agent timeline.
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Human Review Queue — Agentic AI Invoice Extractor{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div class="d-flex align-items-center gap-3">
+    <span class="page-hero-icon theme-amber"><i class="bi bi-person-check-fill"></i></span>
+    <div>
+      <h4 class="fw-bold mb-0">Human-in-the-Loop Review Queue</h4>
+      <div class="text-muted small">Inspect flagged exceptions side-by-side with live math verification before approving</div>
+    </div>
+  </div>
+  <span class="badge bg-warning-subtle text-warning-emphasis px-3 py-2 fs-6">
+    {{ pending_invoices|length }} Invoice(s) Flagged
+  </span>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card-soft">
+      <h6 class="fw-bold mb-3">Exception Queue</h6>
+      <div class="list-group list-group-flush">
+        {% for item in pending_invoices %}
+          <a href="{{ url_for('main.review_queue', invoice_id=item.id) }}"
+             class="list-group-item list-group-item-action rounded-3 mb-2 border {% if selected_invoice and item.id == selected_invoice.id %}border-primary bg-primary-subtle bg-opacity-10{% endif %}">
+            <div class="d-flex justify-content-between align-items-center">
+              <strong class="small">{{ item.vendor_name or item.file_name }}</strong>
+              <span class="step-badge badge-{{ item.status|lower }}">{{ item.status }}</span>
+            </div>
+            <div class="text-muted mt-1" style="font-size: 0.78rem;">
+              {{ item.invoice_number or item.invoice_uid }} • {{ item.currency }} {{ '%.2f'|format(item.grand_total) if item.grand_total is not none else '—' }}
+            </div>
+          </a>
+        {% else %}
+          <div class="text-center text-muted small py-4">
+            <i class="bi bi-check2-circle fs-3 text-success d-block mb-2"></i>
+            Queue is clear! No invoices waiting for review.
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    {% if selected_invoice %}
+    <div class="card-gradient-frame mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h5 class="fw-bold mb-0">{{ selected_invoice.invoice_uid }} — Review &amp; Correction</h5>
+          <div class="small text-muted">{{ selected_invoice.decision_reason }}</div>
+        </div>
+        <a href="{{ url_for('main.invoice_result', invoice_id=selected_invoice.id) }}" class="btn-outline-clean btn-sm">Full Details</a>
+      </div>
+
+      {% if user.role in ['admin', 'reviewer'] %}
+      <form id="reviewForm" class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Vendor Name</label>
+          <input type="text" name="vendor_name" value="{{ selected_invoice.vendor_name or '' }}" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Vendor GSTIN</label>
+          <input type="text" name="vendor_gstin" value="{{ selected_invoice.vendor_gstin or '' }}" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Invoice Number</label>
+          <input type="text" name="invoice_number" value="{{ selected_invoice.invoice_number or '' }}" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Invoice Date</label>
+          <input type="text" name="invoice_date" value="{{ selected_invoice.invoice_date or '' }}" class="form-control form-control-sm" placeholder="YYYY-MM-DD" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Currency</label>
+          <input type="text" name="currency" value="{{ selected_invoice.currency or 'USD' }}" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Subtotal</label>
+          <input type="number" step="0.01" id="revSub" name="subtotal" value="{{ selected_invoice.subtotal if selected_invoice.subtotal is not none else '' }}" class="form-control form-control-sm math-input" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Tax Amount</label>
+          <input type="number" step="0.01" id="revTax" name="tax_amount" value="{{ selected_invoice.tax_amount if selected_invoice.tax_amount is not none else '' }}" class="form-control form-control-sm math-input" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Grand Total</label>
+          <input type="number" step="0.01" id="revTotal" name="grand_total" value="{{ selected_invoice.grand_total if selected_invoice.grand_total is not none else '' }}" class="form-control form-control-sm math-input" />
+        </div>
+        <div class="col-12">
+          <div id="liveMathBanner" class="small px-3 py-2 rounded-3 border bg-light"></div>
+        </div>
+        <div class="col-12">
+          <label class="form-label small fw-semibold">Correction / Approval Reason</label>
+          <input type="text" name="reason" id="reviewReason" class="form-control form-control-sm" placeholder="Explain corrections or approval/rejection decision..." required />
+        </div>
+        <div class="col-12 d-flex flex-wrap gap-2">
+          <button type="button" onclick="submitReview('APPROVED')" class="btn btn-success btn-sm px-3">
+            <i class="bi bi-check-lg me-1"></i>Save Corrections &amp; Approve
+          </button>
+          <button type="button" onclick="submitReview('REJECTED')" class="btn btn-danger btn-sm px-3">
+            <i class="bi bi-x-lg me-1"></i>Reject Invoice
+          </button>
+        </div>
+      </form>
+      <div id="reviewMsg" class="mt-3 small"></div>
+      {% else %}
+      <div class="alert alert-info small">Signed in as <strong>viewer</strong>. Switch to <strong>reviewer</strong> or <strong>admin</strong> to submit corrections.</div>
+      {% endif %}
+    </div>
+
+    <div class="card-soft">
+      <h6 class="fw-bold mb-3">Audit &amp; Processing History</h6>
+      <ul class="list-group list-group-flush small">
+        {% for h in history_logs %}
+        <li class="list-group-item px-0">
+          <strong>{{ h.action }}</strong> ({{ h.previous_status or 'NEW' }} → {{ h.new_status }}) — {{ h.notes }}
+          <div class="text-muted" style="font-size: 0.74rem;">{{ h.created_at.strftime('%Y-%m-%d %H:%M') if h.created_at else '' }}</div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% else %}
+    <div class="card-soft text-center py-5 text-muted">Select a flagged invoice from the queue to inspect or approve.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if selected_invoice %}
+<script>
+function checkLiveMath() {
+  const sub = parseFloat(document.getElementById('revSub')?.value || '0');
+  const tax = parseFloat(document.getElementById('revTax')?.value || '0');
+  const tot = parseFloat(document.getElementById('revTotal')?.value || '0');
+  const expected = +(sub + tax).toFixed(2);
+  const diff = Math.abs(expected - tot);
+  const el = document.getElementById('liveMathBanner');
+  if (!el) return;
+  if (diff <= 0.5) {
+    el.className = 'small px-3 py-2 rounded-3 border bg-success-subtle text-success';
+    el.innerHTML = `<i class="bi bi-check-circle me-1"></i>Math check OK: Subtotal (${sub.toFixed(2)}) + Tax (${tax.toFixed(2)}) = ${expected.toFixed(2)}`;
+  } else {
+    el.className = 'small px-3 py-2 rounded-3 border bg-warning-subtle text-warning-emphasis';
+    el.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>Math check: Subtotal + Tax = <strong>${expected.toFixed(2)}</strong>, differs from Grand Total (${tot.toFixed(2)}) by ${diff.toFixed(2)}`;
+  }
+}
+document.querySelectorAll('.math-input').forEach(inp => inp.addEventListener('input', checkLiveMath));
+checkLiveMath();
+
+async function submitReview(action) {
+  const form = document.getElementById('reviewForm');
+  const fd = new FormData(form);
+  const payload = Object.fromEntries(fd.entries());
+  payload.action = action;
+
+  const res = await fetch('/api/invoices/{{ selected_invoice.id }}/review', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (res.ok) {
+    showToast(`Invoice marked ${data.invoice.status}!`, 'success');
+    setTimeout(() => window.location.reload(), 650);
+  } else {
+    showToast(data.error || 'Review failed', 'danger');
+  }
+}
+</script>
+{% endif %}
+{% endblock %}

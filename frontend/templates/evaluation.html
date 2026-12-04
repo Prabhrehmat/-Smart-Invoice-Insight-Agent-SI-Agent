@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Model Evaluation — Agentic AI Invoice Extractor{% endblock %}
+
+{% block content %}
+<div class="page-hero">
+  <div class="d-flex align-items-center gap-3">
+    <span class="page-hero-icon theme-rose"><i class="bi bi-speedometer2"></i></span>
+    <div>
+      <h4 class="fw-bold mb-0">System Evaluation &amp; Performance Metrics</h4>
+      <div class="text-muted small">Real benchmark computed live from labeled invoices in <code>data/test_invoices/</code></div>
+    </div>
+  </div>
+  <button type="button" id="runEvalBtn" class="btn-gradient" onclick="runEvaluation()">
+    <i class="bi bi-play-fill"></i> Run Live Evaluation Suite
+  </button>
+</div>
+
+<div id="evalLoading" class="card-soft text-center py-5 d-none">
+  <div class="spinner-border text-primary mb-2"></div>
+  <div class="small text-muted">Executing multi-agent pipeline across all labeled test invoices...</div>
+</div>
+
+<div id="evalEmpty" class="card-soft text-center py-5 text-muted">
+  Click <strong>Run Live Evaluation Suite</strong> to compute field accuracy, exact-match rate, OCR latency, validation detection rate, and duplicate precision/recall.
+</div>
+
+<div id="evalResults" class="d-none">
+  <div class="row g-3 mb-4" id="evalKpis"></div>
+
+  <div class="card-gradient-frame">
+    <h6 class="fw-bold mb-3">Per-Invoice Benchmark Breakdown</h6>
+    <div class="table-responsive">
+      <table class="table table-clean mb-0">
+        <thead>
+          <tr>
+            <th>Test File</th>
+            <th>Scenario</th>
+            <th>Mode</th>
+            <th>Exact Match</th>
+            <th>Initial Errors</th>
+            <th>Final Errors</th>
+            <th>Duplicate Pred/Truth</th>
+            <th>Time (ms)</th>
+          </tr>
+        </thead>
+        <tbody id="evalSamplesBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function runEvaluation() {
+  const btn = document.getElementById('runEvalBtn');
+  btn.disabled = true;
+  document.getElementById('evalEmpty').classList.add('d-none');
+  document.getElementById('evalResults').classList.add('d-none');
+  document.getElementById('evalLoading').classList.remove('d-none');
+
+  try {
+    const res = await fetch('/api/evaluation/run', { method: 'POST' });
+    const data = await res.json();
+    document.getElementById('evalLoading').classList.add('d-none');
+
+    if (data.error) {
+      document.getElementById('evalEmpty').textContent = data.error;
+      document.getElementById('evalEmpty').classList.remove('d-none');
+      return;
+    }
+
+    const cards = [
+      ['Field-Level Accuracy', data.field_level_accuracy_pct + '%', 'bi-bullseye', 'icon-green'],
+      ['Invoice Exact Match', data.invoice_exact_match_pct + '%', 'bi-check2-all', 'icon-blue'],
+      ['Validation Detection Rate', data.validation_detection_rate_pct + '%', 'bi-shield-check', 'icon-purple'],
+      ['Reviewer Correction Rate', data.reviewer_correction_rate_pct + '%', 'bi-magic', 'icon-cyan'],
+      ['Avg OCR Time', data.avg_ocr_time_ms + ' ms', 'bi-eye', 'icon-amber'],
+      ['Avg End-to-End Time', data.avg_end_to_end_ms + ' ms', 'bi-stopwatch', 'icon-blue'],
+      ['Duplicate Precision', (data.duplicate_precision * 100).toFixed(0) + '%', 'bi-files', 'icon-purple'],
+      ['Duplicate Recall', (data.duplicate_recall * 100).toFixed(0) + '%', 'bi-search', 'icon-green'],
+    ];
+
+    document.getElementById('evalKpis').innerHTML = cards.map(([label, val, icon, cls]) => `
+      <div class="col-sm-6 col-lg-3">
+        <div class="kpi-card">
+          <div><div class="kpi-label">${label}</div><div class="kpi-value">${val}</div></div>
+          <div class="kpi-icon-box ${cls}"><i class="bi ${icon}"></i></div>
+        </div>
+      </div>
+    `).join('');
+
+    document.getElementById('evalSamplesBody').innerHTML = (data.samples || []).map(s => `
+      <tr>
+        <td class="fw-medium">${s.file_name}</td>
+        <td><span class="badge bg-light text-dark border">${s.scenario}</span></td>
+        <td>${s.mode}</td>
+        <td>${s.exact_match ? '<span class="step-badge badge-approved">Exact Match</span>' : '<span class="step-badge badge-needs_review">Partial</span>'}</td>
+        <td>${s.validation_errors_initial}</td>
+        <td>${s.validation_errors_final}</td>
+        <td>${s.predicted_duplicate} / ${s.expected_duplicate}</td>
+        <td>${s.duration_ms}</td>
+      </tr>
+    `).join('');
+
+    document.getElementById('evalResults').classList.remove('d-none');
+    showToast(`Evaluation complete (${data.total_invoices} test invoices)`, 'success');
+  } finally {
+    btn.disabled = false;
+  }
+}
+</script>
+{% endblock %}
